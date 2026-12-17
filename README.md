@@ -50,10 +50,26 @@ In your fork: **Settings → Secrets and variables → Actions → New repositor
 
 | Secret name | Value |
 |---|---|
-| `ANTHROPIC_API_KEY` | API key from [console.anthropic.com](https://console.anthropic.com) |
 | `CLUB_GMAIL_ADDRESS` | The Gmail address to monitor |
 | `CLUB_GMAIL_APP_PASSWORD` | The 16-char app password from step 1 |
 | `DISCORD_WEBHOOK_URL` | The webhook URL from step 2 |
+
+No Anthropic API key is needed. The workflow authenticates with
+[Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation):
+GitHub issues a short-lived OIDC token per run, and Anthropic exchanges it for
+an access token. In the Claude Console, create a service account and a
+federation rule that trusts your repo, then set these in the `env:` block of
+`.github/workflows/club_email_digest.yml`:
+
+| Variable | Value |
+|---|---|
+| `ANTHROPIC_FEDERATION_RULE_ID` | Federation rule ID (`fdrl_...`) |
+| `ANTHROPIC_ORGANIZATION_ID` | Your Anthropic organization ID |
+| `ANTHROPIC_SERVICE_ACCOUNT_ID` | Service account ID (`svac_...`), optional |
+| `ANTHROPIC_WORKSPACE_ID` | Workspace ID (`wrkspc_...`), required if the rule covers multiple workspaces |
+| `ANTHROPIC_IDENTITY_TOKEN_FILE` | `/tmp/gha-jwt` (where the workflow writes the OIDC token) |
+
+For local runs, you can instead export `ANTHROPIC_API_KEY`.
 
 ### 4. Create the workflow file
 

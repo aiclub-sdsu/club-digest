@@ -19,7 +19,9 @@ Setup:
     uv sync
 
 Environment variables:
-    ANTHROPIC_API_KEY       - Anthropic API key
+    ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID,
+    ANTHROPIC_IDENTITY_TOKEN_FILE - Workload Identity Federation (CI); or set
+                              ANTHROPIC_API_KEY for local runs
     CLUB_GMAIL_ADDRESS      - Club Gmail address
     CLUB_GMAIL_APP_PASSWORD - 16-char Gmail app password
     DISCORD_WEBHOOK_URL     - Discord webhook URL for the club email channel
@@ -47,12 +49,19 @@ import anthropic
 # ── Config ────────────────────────────────────────────────────────────────────
 # If you're adapting this for a different source, replace the first two vars
 # with whatever credentials that source needs (API key, OAuth token, etc.).
-# DISCORD_WEBHOOK and ANTHROPIC_KEY stay the same regardless of source.
+# DISCORD_WEBHOOK and the Anthropic credentials stay the same regardless of source.
 
 GMAIL_ADDRESS    = os.environ.get("CLUB_GMAIL_ADDRESS").strip() # adding to ensure no accidental whitespace/newlines
 GMAIL_PASSWORD   = os.environ.get("CLUB_GMAIL_APP_PASSWORD").strip()
 DISCORD_WEBHOOK  = os.environ.get("DISCORD_WEBHOOK_URL")
-ANTHROPIC_KEY    = os.environ.get("ANTHROPIC_API_KEY")
+# The Anthropic SDK resolves credentials itself: ANTHROPIC_API_KEY, or WIF when
+# the ANTHROPIC_FEDERATION_* / ANTHROPIC_IDENTITY_TOKEN_FILE vars are set.
+ANTHROPIC_CONFIGURED = bool(
+    os.environ.get("ANTHROPIC_API_KEY")
+    or (os.environ.get("ANTHROPIC_FEDERATION_RULE_ID")
+        and os.environ.get("ANTHROPIC_ORGANIZATION_ID")
+        and os.environ.get("ANTHROPIC_IDENTITY_TOKEN_FILE"))
+)
 
 IMAP_SERVER      = "imap.gmail.com"
 IMAP_PORT        = 993
@@ -233,12 +242,12 @@ def fetch_unread_emails(seen_uids: list) -> list[dict]:
 
 def summarize_emails(emails: list[dict]) -> str:
     """Run the email batch through Claude and return a formatted digest."""
-    if not ANTHROPIC_KEY:
+    if not ANTHROPIC_CONFIGURED:
         # Graceful fallback — useful for testing the fetch/parse layer without
         # burning API credits.
         return json.dumps(emails, indent=2)
 
-    client = anthropic.Anthropic(api_key=ANTHROPIC_KEY)
+    client = anthropic.Anthropic()
 
     # The system prompt is the most important thing to customize. This one is
     # tuned for a club president who wants fast triage. The three-bucket
@@ -322,7 +331,6 @@ def main():
     missing = [k for k, v in {
         "CLUB_GMAIL_ADDRESS":      GMAIL_ADDRESS,
         "CLUB_GMAIL_APP_PASSWORD": GMAIL_PASSWORD,
-        "ANTHROPIC_API_KEY":       ANTHROPIC_KEY,
         "DISCORD_WEBHOOK_URL":     DISCORD_WEBHOOK,
     }.items() if not v]
     if missing:
